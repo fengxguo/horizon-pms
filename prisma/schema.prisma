@@ -1,0 +1,566 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Company {
+  id              String   @id @default(cuid())
+  name            String
+  logoUrl         String?
+  timezone        String   @default("America/New_York")
+  defaultCurrency String   @default("USD")
+  salesTaxPct     Float    @default(7.5)
+  touristTaxPct   Float    @default(6.0)
+  stripeAccountId String?
+  docusignAccountId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users              User[]
+  serviceDefinitions ServiceDefinition[]
+  holidays           Holiday[]
+  integrators        Integrator[]
+  resorts            Resort[]
+}
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  passwordHash      String
+  name              String
+  phone             String?
+  gender            String?
+  birthDate         DateTime?
+  language          String   @default("en")
+  role              Role     @default(HOMEOWNER)
+  avatarUrl         String?
+  isActive          Boolean  @default(true)
+  companyId         String
+  notificationPrefs Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company            Company          @relation(fields: [companyId], references: [id])
+  properties         Property[]       @relation("OwnerProperties")
+  reservationsCreated Reservation[]   @relation("CreatedByUser")
+  workOrdersCreated  WorkOrder[]      @relation("WorkOrderCreator")
+  workOrdersAssigned WorkOrder[]      @relation("WorkOrderAssignee")
+  notifications      Notification[]
+  gridPreferences    GridPreference[]
+  closedStatements   OwnerStatement[] @relation("ClosedByUser")
+  comments           Comment[]
+  quotes             Quote[]
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  HOMEOWNER
+  VENDOR
+}
+
+model Resort {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  city      String?
+  state     String?
+  companyId String
+  createdAt DateTime @default(now())
+
+  company    Company    @relation(fields: [companyId], references: [id])
+  properties Property[]
+}
+
+model Property {
+  id                    String   @id @default(cuid())
+  ulid                  String?  @unique
+  code                  String
+  titleEn               String
+  titleEs               String?
+  titlePt               String?
+  address               String?
+  city                  String?
+  state                 String?
+  zip                   String?
+  county                String?
+  country               String   @default("US")
+  geoLat                Float?
+  geoLng                Float?
+  resortId              String?
+  ownerId               String?
+  bedroomsCount         Int      @default(0)
+  bathroomsCount        Int      @default(0)
+  livingAreaSqft        Int?
+  timezone              String   @default("America/New_York")
+  contractType          String?
+  availabilityLockAfterDate DateTime?
+  amenities             Json?
+  status                PropertyStatus @default(ACTIVE)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  resort             Resort?             @relation(fields: [resortId], references: [id])
+  owner              User?               @relation("OwnerProperties", fields: [ownerId], references: [id])
+  rooms              Room[]
+  photos             PropertyPhoto[]
+  files              PropertyFile[]
+  reservations       Reservation[]
+  nightlyRates       NightlyRateRange[]
+  workOrders         WorkOrder[]
+  statements         OwnerStatement[]
+  bills              PropertyBill[]
+  propertyServices   PropertyService[]
+}
+
+enum PropertyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Room {
+  id             String  @id @default(cuid())
+  propertyId     String
+  type           String  @default("bedroom")
+  beds           Json?
+  isMaster       Boolean @default(false)
+  isPrivate      Boolean @default(true)
+  hasTv          Boolean @default(false)
+  hasDvd         Boolean @default(false)
+  hasBalcony     Boolean @default(false)
+  hasSharedBathroom Boolean @default(false)
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model PropertyPhoto {
+  id          String   @id @default(cuid())
+  propertyId  String
+  url         String
+  sortOrder   Int      @default(0)
+  description String?
+  createdAt   DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model PropertyFile {
+  id             String   @id @default(cuid())
+  propertyId     String
+  titleEn        String
+  titleEs        String?
+  titlePt        String?
+  category       String
+  descriptionEn  String?
+  descriptionEs  String?
+  descriptionPt  String?
+  fileUrl        String
+  fileType       String?
+  uploadedByUserId String?
+  createdAt      DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model PropertyBill {
+  id            String   @id @default(cuid())
+  propertyId    String
+  companyName   String
+  category      String
+  accountNumber String?
+  dueDate       String?
+  loginEmail    String?
+  loginPassword String?
+  autoPay       Boolean  @default(false)
+  amount        Int      @default(0)
+  monthsActive  Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model PropertyService {
+  id                  String   @id @default(cuid())
+  propertyId          String
+  titleEn             String
+  titleEs             String?
+  titlePt             String?
+  category            String
+  amount              Int      @default(0)
+  vendorCost          Int      @default(0)
+  chargeType          String   @default("flat_per_stay")
+  isTaxable           Boolean  @default(false)
+  isDefaultForBooking Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model Integrator {
+  id              String   @id @default(cuid())
+  name            String
+  color           String   @default("#3B82F6")
+  type            String
+  isHomeownerStay Boolean  @default(false)
+  companyId       String
+  createdAt       DateTime @default(now())
+
+  company      Company       @relation(fields: [companyId], references: [id])
+  reservations Reservation[]
+  quotes       Quote[]
+}
+
+model Guest {
+  id            String    @id @default(cuid())
+  name          String
+  email         String?
+  phone         String?
+  gender        String?
+  birthDate     DateTime?
+  language      String?
+  sourceChannel String?
+  address1      Json?
+  address2      Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  reservations Reservation[]
+}
+
+model Reservation {
+  id               String   @id @default(cuid())
+  propertyId       String
+  guestId          String?
+  integratorId     String?
+  createdByUserId  String?
+  checkin          DateTime
+  checkout         DateTime
+  nights           Int
+  type             ReservationType   @default(GUEST)
+  status           ReservationStatus @default(ACTIVE)
+  tentativeExpiryDate DateTime?
+  channelReferenceCode String?
+
+  accommodationBase          Int @default(0)
+  accommodationTotal         Int @default(0)
+  discount                   Int @default(0)
+  salesTaxOnAccommodation    Int @default(0)
+  touristTaxOnAccommodation  Int @default(0)
+  houseTotal                 Int @default(0)
+  reservationTotal           Int @default(0)
+
+  salesTaxRate    Float @default(0)
+  touristTaxRate  Float @default(0)
+
+  commissionType       String? @default("percentage")
+  commissionOwnerPct   Float   @default(0)
+  commissionCompanyPct Float   @default(0)
+  baseCommissionAmount Int     @default(0)
+
+  dailyRates    Json?
+  monthlyTotals Json?
+
+  internalNotes     String?
+  doorCode          String?
+  accountingStatus  String  @default("open")
+  closingDate       DateTime?
+  contractStatus    String  @default("none")
+  paymentStatus     String  @default("pending")
+  origin            String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  property      Property            @relation(fields: [propertyId], references: [id])
+  guest         Guest?              @relation(fields: [guestId], references: [id])
+  integrator    Integrator?         @relation(fields: [integratorId], references: [id])
+  createdByUser User?               @relation("CreatedByUser", fields: [createdByUserId], references: [id])
+  services      ReservationService[]
+  payments      Payment[]
+  comments      Comment[]
+}
+
+enum ReservationType {
+  GUEST
+  OWNER_BOOKING
+  OWNER_STAYING
+}
+
+enum ReservationStatus {
+  ACTIVE
+  TENTATIVE
+  CANCELLED
+  COMPLETED
+}
+
+model ReservationService {
+  id                   String   @id @default(cuid())
+  reservationId        String
+  serviceDefinitionId  String?
+  title                String
+  category             String
+  amount               Int      @default(0)
+  cost                 Int      @default(0)
+  finalAmount          Int      @default(0)
+  salesTax             Int      @default(0)
+  touristTax           Int      @default(0)
+  discount             Int      @default(0)
+  chargeType           String   @default("flat_per_stay")
+  isTaxable            Boolean  @default(false)
+  isDefaultForBooking  Boolean  @default(false)
+  vendorId             String?
+  status               String   @default("active")
+  paymentStatus        String   @default("pending")
+  cleaningDate         DateTime?
+  cleaningTimeJson     Json?
+  checklistStatus      String?
+  inspectionStatus     String?
+  createdAt            DateTime @default(now())
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+}
+
+model ServiceDefinition {
+  id                  String   @id @default(cuid())
+  companyId           String
+  titleEn             String
+  titleEs             String?
+  titlePt             String?
+  category            String
+  group               String   @default("general_services")
+  defaultAmount       Int      @default(0)
+  variableAmount      Boolean  @default(false)
+  chargeType          String   @default("flat_per_stay")
+  isTaxable           Boolean  @default(false)
+  isDefaultForBooking Boolean  @default(false)
+  commissionNormalPct Float?
+  commissionOwnerPct  Float?
+  matchers            Json?
+  minQty              Int?
+  maxQty              Int?
+  generatesWorkOrder  Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  reservationId   String?
+  propertyId      String?
+  amount          Int
+  currency        String   @default("USD")
+  method          String
+  type            String   @default("payment")
+  whoPays         String   @default("guest")
+  isDownPayment   Boolean  @default(false)
+  description     String?
+  stripeChargeId  String?
+  receiptFileUrl  String?
+  status          String   @default("completed")
+  cancelledReason String?
+  categoryId      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  reservation Reservation? @relation(fields: [reservationId], references: [id])
+}
+
+model CreditCard {
+  id          String   @id @default(cuid())
+  guestId     String
+  stripeToken String
+  lastFour    String
+  brand       String
+  expMonth    Int
+  expYear     Int
+  createdAt   DateTime @default(now())
+}
+
+model OwnerStatement {
+  id                  String    @id @default(cuid())
+  propertyId          String
+  month               String
+  status              String    @default("open")
+  previousBalance     Int       @default(0)
+  currentBalance      Int       @default(0)
+  totalBalance        Int       @default(0)
+  minimumBalance      Int       @default(0)
+  availableWithdrawal Int       @default(0)
+  closedAt            DateTime?
+  closedByUserId      String?
+  emailedAt           DateTime?
+  externalShareToken  String?   @unique
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  property     Property          @relation(fields: [propertyId], references: [id])
+  closedByUser User?             @relation("ClosedByUser", fields: [closedByUserId], references: [id])
+  lineItems    StatementLineItem[]
+
+  @@unique([propertyId, month])
+}
+
+model StatementLineItem {
+  id             String   @id @default(cuid())
+  statementId    String
+  date           DateTime
+  category       String
+  description    String
+  credit         Int      @default(0)
+  debit          Int      @default(0)
+  runningBalance Int      @default(0)
+  sourceType     String?
+  sourceId       String?
+  createdAt      DateTime @default(now())
+
+  statement OwnerStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+}
+
+model WorkOrder {
+  id               String    @id @default(cuid())
+  propertyId       String
+  createdByUserId  String?
+  assignedToUserId String?
+  status           String    @default("created")
+  description      String
+  invoiceNumber    String?
+  scheduledDate    DateTime?
+  executedDate     DateTime?
+  completedDate    DateTime?
+  photosBefore     Json?
+  photosAfter      Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  property       Property           @relation(fields: [propertyId], references: [id])
+  createdByUser  User?              @relation("WorkOrderCreator", fields: [createdByUserId], references: [id])
+  assignedToUser User?              @relation("WorkOrderAssignee", fields: [assignedToUserId], references: [id])
+  services       WorkOrderService[]
+  comments       Comment[]
+  alerts         WorkOrderAlert[]
+}
+
+model WorkOrderService {
+  id          String   @id @default(cuid())
+  workOrderId String
+  title       String
+  amount      Int      @default(0)
+  cost        Int      @default(0)
+  isTaxable   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+}
+
+model WorkOrderAlert {
+  id          String   @id @default(cuid())
+  workOrderId String
+  date        DateTime
+  userId      String?
+  note        String?
+  createdAt   DateTime @default(now())
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id            String   @id @default(cuid())
+  userId        String
+  text          String
+  reservationId String?
+  workOrderId   String?
+  createdAt     DateTime @default(now())
+
+  user        User         @relation(fields: [userId], references: [id])
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  workOrder   WorkOrder?   @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+}
+
+model Inspection {
+  id                   String   @id @default(cuid())
+  propertyId           String
+  reservationServiceId String?
+  status               String   @default("pending")
+  items                Json?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String?
+  isRead    Boolean  @default(false)
+  linkUrl   String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Quote {
+  id              String   @id @default(cuid())
+  guestName       String
+  guestEmail      String?
+  integratorId    String?
+  propertyId      String?
+  checkin         DateTime
+  checkout        DateTime
+  contractType    String?
+  pricingSnapshot Json?
+  status          String   @default("draft")
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  integrator    Integrator? @relation(fields: [integratorId], references: [id])
+  createdByUser User?       @relation(fields: [createdByUserId], references: [id])
+}
+
+model Holiday {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+}
+
+model NightlyRateRange {
+  id          String   @id @default(cuid())
+  propertyId  String
+  startDate   DateTime
+  endDate     DateTime
+  rate        Int
+  minNights   Int      @default(1)
+  displayText String?
+  createdAt   DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model GridPreference {
+  id           String   @id @default(cuid())
+  userId       String
+  tableName    String
+  columnConfig Json?
+  sortConfig   Json?
+  filterConfig Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, tableName])
+}
